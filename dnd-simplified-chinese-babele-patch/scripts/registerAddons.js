@@ -56,25 +56,40 @@ function activitiesConverter(originalValues, translations, data, translatedCompe
     }
     return Object.fromEntries(
         Object.entries(originalValues).map(([key, activity]) => {
-            const translation = translations[activity.name];
+            const translation = translations[key] ?? translations[activity.name] ??
+                (!activity.name ? translations[activity.type] : undefined);
             if (!translation) return [key, activity];
-            return [key, foundry.utils.mergeObject(activity, {
-                name: translation.name ?? activity.name,
-                description: translation.description ?? activity.description,
-                hint: translation.hint ?? activity.hint,
-                condition: translation.condition ?? activity.condition,
-                target: foundry.utils.mergeObject(
-                    activity.target,
-                    foundry.utils.mergeObject(
-                        activity.target.affects,
-                        { special: translation.affectsSpecial ?? activity.target.affects.special }
-                    )
-                ),
-                range: foundry.utils.mergeObject(
-                    activity.range,
-                    { special: translation.rangeSpecial ?? activity.range.special }
-                ),
-            })];
+
+            const updates = {};
+            if (translation.name != null) updates.name = translation.name;
+            if (translation.hint != null) updates.hint = translation.hint;
+            const description = translation.description;
+            if (activity.description && typeof activity.description === "object" && !Array.isArray(activity.description)) {
+                if (typeof description === "string") updates.description = { value: description };
+                else if (description && typeof description === "object" && !Array.isArray(description)) {
+                    updates.description = { ...description };
+                }
+                if (translation.chatFlavor != null) {
+                    updates.description ??= {};
+                    updates.description.chatFlavor = translation.chatFlavor;
+                }
+            } else if (description != null) {
+                updates.description = description;
+            }
+            if (translation.condition != null) {
+                if (activity.activation) updates.activation = { condition: translation.condition };
+                else updates.condition = translation.condition;
+            }
+            if (typeof translation.roll === "string" && activity.roll) {
+                updates.roll = { name: translation.roll };
+            }
+            const affects = translation.affects?.special ?? translation.affectsSpecial;
+            if (affects != null && activity.target?.affects) {
+                updates.target = { affects: { special: affects } };
+            }
+            const range = translation.range?.special ?? translation.rangeSpecial;
+            if (range != null && activity.range) updates.range = { special: range };
+            return [key, foundry.utils.mergeObject(activity, updates, { inplace: false })];
         })
     );
 }
